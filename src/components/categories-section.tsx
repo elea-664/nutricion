@@ -12,37 +12,32 @@ interface CategoryCard {
   image: { src: string; alt: string };
 }
 
-// Copy oficial (resumido) de ATHL8 para las cuatro categorÃ­as. Las fotos
-// son de Pexels (sin marcas), descargadas a /public/images para que no
-// dependan de la API ni cambien solas:
-//   energy      â€” Victor Freitas   https://www.pexels.com/photo/2261481/
-//   hydrate     â€” Ron Lach         https://www.pexels.com/photo/8736751/
-//   protein     â€” Samer Daboul     https://www.pexels.com/photo/1212845/
-//   performance â€” RDNE Stock proj. https://www.pexels.com/photo/8611295/
+// Copy oficial (resumido) de ATHL8 para las cuatro categorías. Las fotos
+// las proporcionó el equipo (2026-11-30) y viven en /public/images.
 const CATEGORIES: CategoryCard[] = [
   {
     category: "Energy",
     description:
       "Stay fueled before and during training or competition. Explore energy snacks, gels, and carbs to keep you going.",
-    image: { src: "/images/goal-energy.jpg", alt: "Loaded barbell resting on a dark gym floor" },
+    image: { src: "/images/goal-energy-run.jpg", alt: "Sprinters racing toward the finish line on a track" },
   },
   {
     category: "Hydrate",
     description:
       "Replace fluids and electrolytes lost through sweat. Explore hydration options for every workout, sport, and condition.",
-    image: { src: "/images/goal-hydrate.jpg", alt: "Water bottle on the floor of a boxing gym" },
+    image: { src: "/images/goal-hydrate-drink.jpg", alt: "Woman with headphones drinking from a water bottle outdoors" },
   },
   {
     category: "Protein",
     description:
       "Support muscle repair, growth, and recovery with convenient protein options for training and everyday needs.",
-    image: { src: "/images/goal-protein.jpg", alt: "Spoonful of protein powder over an open tub" },
+    image: { src: "/images/goal-protein-shake.jpg", alt: "Athlete drinking a protein shake on a gym bench" },
   },
   {
     category: "Performance",
     description:
       "Targeted ingredients that work alongside your training and nutrition to support strength, endurance, and recovery.",
-    image: { src: "/images/goal-performance.jpg", alt: "Row of kettlebells on a gym floor" },
+    image: { src: "/images/goal-performance-lift.jpg", alt: "Lifter gripping a loaded barbell before a deadlift" },
   },
 ];
 

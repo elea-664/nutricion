@@ -15,7 +15,7 @@ interface Pack {
 // Copy oficial de ATHL8. Fotos de Pexels elegidas por parecido con las
 // referencias del cliente, descargadas a /public/images:
 //   school — Yan Krukau    https://www.pexels.com/photo/8617507/
-//   team   — Laura Rincón  https://www.pexels.com/photo/17922532/
+//   team   — foto proporcionada por el equipo (2026-11-30)
 const PACKS: Pack[] = [
   {
     name: "School & Party Packs",
@@ -31,8 +31,8 @@ const PACKS: Pack[] = [
     description:
       "Fueling, hydration, recovery and performance products for athletes and sports clubs, from training sessions to competitions.",
     image: {
-      src: "/images/pack-team.jpg",
-      alt: "Smiling girls in soccer uniforms with their team",
+      src: "/images/pack-team-trophy.jpg",
+      alt: "Youth soccer team celebrating with a trophy and medals under confetti",
     },
   },
 ];

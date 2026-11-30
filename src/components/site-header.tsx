@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 // Contact son anclas dentro de la home ("/#..."), así que funcionan igual
 // desde la home que desde otras páginas del sitio como /why-athl8.
 // Shop/Meal plans/POS/Admin (el demo funcional) no viven aquí; siguen
-// accesibles desde el "Shop now" del hero y el footer.
+// accesibles desde el footer.
 const NAV = [
   { href: "/", label: "Home", icon: Home },
   { href: "/#products", label: "Products", icon: LayoutGrid },

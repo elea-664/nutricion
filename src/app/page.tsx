@@ -15,7 +15,6 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { CategoriesSection } from "@/components/categories-section";
 import { SchoolsTeamsSection } from "@/components/schools-teams-section";
-import { AthleteEndorsements } from "@/components/athlete-endorsements";
 import { ScrollReveal } from "@/components/scroll-reveal";
 import { BrandTriangleDivider } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
@@ -134,13 +133,15 @@ export default function HomePage() {
             transition={{ duration: 0.5, delay: 0.3 }}
             className="flex flex-wrap items-center gap-3 pt-2"
           >
-            <Link href="/shop">
+            {/* Lleva a la sección de la tienda física ("Visit ATHL8"). */}
+            <Link href="/#visit">
               <Button size="lg" className="gap-2">
                 <Store className="size-4" />
                 Shop now
               </Button>
             </Link>
-            <Link href="/plans">
+            {/* Por ahora lleva a "Coming soon"; después apuntará a Healthylicious. */}
+            <Link href="/meal-plans">
               <Button
                 size="lg"
                 variant="outline"
@@ -180,26 +181,31 @@ export default function HomePage() {
 
       <SchoolsTeamsSection />
 
-      {/* Visita — banner bajo. La foto del estante ocupa la parte derecha
-          (en escritorio) y se funde a negro hacia el texto, así se alcanzan
-          a ver el logo ATHL8 y las cuatro categorías aunque se recorte. */}
+      {/* Visita — banner bajo con el mismo tratamiento que el hero: la foto
+          del estante ocupa el lado derecho y un degradado la funde a negro
+          hacia la izquierda, así el texto queda sobre fondo oscuro y
+          la foto se va revelando conforme avanza a la derecha (logo ATHL8 y
+          las cuatro categorías quedan del lado visible). */}
       <section
         id="visit"
-        className="relative flex items-center overflow-hidden border-t bg-black px-4 py-16 md:min-h-120"
+        className="relative flex scroll-mt-16 items-center overflow-hidden border-t bg-black px-4 py-16 md:min-h-120"
       >
-        <div className="absolute inset-y-0 right-0 w-full md:w-[62%]">
+        <div className="absolute inset-y-0 right-0 w-full md:w-[60%]">
           <Image
             src="/images/store-shelf.jpg"
             alt="The ATHL8 product wall with Energy, Hydrate, Protein and Performance shelves"
             fill
-            sizes="(max-width: 768px) 100vw, 62vw"
+            sizes="(max-width: 768px) 100vw, 60vw"
             className="object-cover object-[50%_35%]"
           />
         </div>
-        {/* Móvil: velo parejo sobre toda la foto. Escritorio: solo el
-            borde izquierdo de la foto se funde con el fondo negro. */}
+        {/* Móvil: velo parejo sobre toda la foto. Escritorio: negro sólido
+            detrás del texto que se aclara justo antes del logo: la foto
+            empieza en el 40% y el triángulo de ATHL8 cae hacia el 52%, así
+            que el degradado ya es transparente ahí y el logo se lee completo. */}
         <div className="absolute inset-0 bg-black/70 md:hidden" />
-        <div className="absolute inset-y-0 right-0 hidden w-[62%] bg-linear-to-r from-black via-black/0 via-25% to-transparent md:block" />
+        <div className="absolute inset-0 hidden bg-linear-to-r from-black from-36% via-black/50 via-45% to-transparent to-52% md:block" />
+        <div className="absolute inset-0 hidden bg-linear-to-t from-black/50 to-transparent to-40% md:block" />
         <motion.div
           initial={{ opacity: 0, y: 32 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -244,9 +250,11 @@ export default function HomePage() {
         </section>
       </ScrollReveal>
 
-      <ScrollReveal>
-        <AthleteEndorsements />
-      </ScrollReveal>
+      {/* Historias de atletas (Athlete-approved plans / Powering local teams /
+          Results you can see): oculta por ahora; se vuelve a poner aquí con
+          <ScrollReveal><AthleteEndorsements /></ScrollReveal> cuando ATHL8
+          arranque y tenga el contenido real. El componente sigue en
+          src/components/athlete-endorsements.tsx. */}
 
       {/* Contacto */}
       <ScrollReveal>

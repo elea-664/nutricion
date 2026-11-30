@@ -10,7 +10,7 @@ import { ReactNode } from "react";
 import { Header } from "@/components/header";
 import { StockTicker } from "@/components/stock-ticker";
 
-const SITE_ROUTES = ["/", "/why-athl8"];
+const SITE_ROUTES = ["/", "/why-athl8", "/meal-plans"];
 
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();

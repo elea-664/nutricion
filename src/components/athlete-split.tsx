@@ -23,9 +23,9 @@ interface Panel {
 const PANELS: Panel[] = [
   {
     eyebrow: "Built for athletes",
-    title: "Fuel for the work you put in",
-    body: "From the mat to the cage to the road, every discipline asks something different of your body. ATHL8 brings together fueling, hydration, recovery, and performance so you can find what fits your training and competition — all in one place.",
-    cta: { label: "Shop the selection", href: "/shop" },
+    title: "Your sport. Your goals.\nYour edge.",
+    body: "Every sport places different demands on your body. From everyday training to high-level competition, ATHL8 brings together fueling, hydration, recovery, and performance products to help you meet those demands and get more out of every effort.",
+    cta: { label: "Explore our selection", href: "/#visit" },
     image: {
       src: "/images/training-bjj.jpg",
       alt: "Athletes drilling jiu-jitsu on the mat while a coach watches",
@@ -35,9 +35,9 @@ const PANELS: Panel[] = [
   },
   {
     eyebrow: "Selected by professionals",
-    title: "Backed by current research",
-    body: "Every product on our shelf is selected with professional expertise and backed by current sports nutrition research. Not every supplement has the same evidence or purpose — we focus on the ones with specific uses in sport.",
-    cta: { label: "Explore Performance", href: "/shop?category=Performance" },
+    title: "Backed by science",
+    body: "Every product at ATHL8 is carefully selected by sports nutrition professionals based on scientific evidence, quality, and practical application. Our focus is to provide athletes with trusted products and a clear understanding of what to use, when to use it, and why.",
+    cta: { label: "Explore our selection", href: "/#visit" },
     image: {
       src: "/images/expert-portrait.jpg",
       alt: "ATHL8 team member standing in front of the ATHL8 product wall",
@@ -90,7 +90,8 @@ function SplitPanel({ panel }: { panel: Panel }) {
         <span className="text-xs font-bold tracking-[0.3em] text-primary uppercase">
           {panel.eyebrow}
         </span>
-        <h2 className="text-4xl leading-[0.95] font-extrabold tracking-tight uppercase sm:text-5xl">
+        {/* whitespace-pre-line: un "\n" en el título fuerza el salto de línea. */}
+        <h2 className="text-4xl leading-[0.95] font-extrabold tracking-tight whitespace-pre-line uppercase sm:text-5xl">
           {panel.title}
         </h2>
         <p className="max-w-md text-lg text-muted-foreground">{panel.body}</p>
