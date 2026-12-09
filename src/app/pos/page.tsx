@@ -1,367 +1,585 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-  Banknote,
-  CreditCard,
+  ArrowRight,
+  HandHelping,
   Minus,
   Plus,
-  ScanLine,
+  RotateCcw,
+  ScanBarcode,
+  ShoppingBag,
   Trash2,
 } from "lucide-react";
 
 import { useStore } from "@/lib/store-context";
 import { formatMoney, roundCents } from "@/lib/format";
-import { Product } from "@/lib/types";
-import { StockBadge } from "@/components/stock-badge";
+import type { Product } from "@/lib/types";
+import {
+  IDLE_COUNTDOWN_S,
+  IDLE_EMPTY_CART_MS,
+  IDLE_WARNING_MS,
+  KIOSK_CATEGORIES,
+  TAX_RATE,
+} from "@/lib/kiosk-config";
+import { BrandMark } from "@/components/brand-mark";
 import { ProductPhoto } from "@/components/product-photo";
-
+import { KioskCheckout } from "@/components/kiosk/kiosk-checkout";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 
-interface TicketLine {
+// Kiosco de AUTOCOBRO para la tablet de 10.9" (1180×820 en horizontal) que
+// va en la tienda junto al lector de tarjetas. Lo usa el propio cliente, así
+// que: pantallas grandes, una sola acción principal por pantalla, nada de
+// datos internos (stock, SKUs) y siempre una salida ("Start over", "Help").
+//
+// Flujo: Bienvenida → Carrito (tocar productos o escanear) → Cobro con
+// tarjeta → Recibo → Gracias → Bienvenida. El cobro vive en
+// lib/payment-terminal.ts para que se conecte el procesador real ahí.
+
+type Screen = "welcome" | "shopping" | "checkout";
+type CategoryFilter = (typeof KIOSK_CATEGORIES)[number] | "All";
+
+interface CartLine {
   productId: string;
   qty: number;
 }
 
-type PaymentMethod = "Cash" | "Card";
-
-export default function PosPage() {
+export default function KioskPage() {
   const { state, sellPos } = useStore();
   const { products } = state;
-  // La línea "Meals" es exclusiva de la tienda en línea: ni el escaneo
-  // por clic la muestra (el escaneo por código también la rechaza).
-  const posProducts = useMemo(
+
+  // La línea "Meals" es exclusiva de la tienda en línea.
+  const kioskProducts = useMemo(
     () => products.filter((p) => p.channels.includes("fisica")),
     [products]
   );
 
-  const [ticket, setTicket] = useState<TicketLine[]>([]);
-  const [scanValue, setScanValue] = useState("");
-  const [method, setMethod] = useState<PaymentMethod>("Card");
-  const [cashInput, setCashInput] = useState("");
+  const [screen, setScreen] = useState<Screen>("welcome");
+  const [category, setCategory] = useState<CategoryFilter>("All");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [lastAddedId, setLastAddedId] = useState<string | null>(null);
+  // Folio con el que se manda el cobro al procesador.
+  const [reference, setReference] = useState("");
 
-  const scanRef = useRef<HTMLInputElement>(null);
+  const cartDetailed = useMemo(
+    () =>
+      cart
+        .map((line) => ({ line, product: products.find((p) => p.id === line.productId) }))
+        .filter((x): x is { line: CartLine; product: Product } => !!x.product),
+    [cart, products]
+  );
+  const itemCount = cartDetailed.reduce((s, { line }) => s + line.qty, 0);
+  const subtotal = roundCents(
+    cartDetailed.reduce((s, { line, product }) => s + product.price * line.qty, 0)
+  );
+  const tax = roundCents(subtotal * TAX_RATE);
+  const total = roundCents(subtotal + tax);
 
-  useEffect(() => {
-    scanRef.current?.focus();
+  const qtyInCart = useCallback(
+    (id: string) => cart.find((l) => l.productId === id)?.qty ?? 0,
+    [cart]
+  );
+
+  const resetKiosk = useCallback(() => {
+    setCart([]);
+    setCategory("All");
+    setHelpOpen(false);
+    setScreen("welcome");
   }, []);
 
-  function refocusScan() {
-    requestAnimationFrame(() => scanRef.current?.focus());
-  }
-
-  const ticketDetailed = useMemo(
-    () =>
-      ticket
-        .map((line) => ({ line, product: products.find((p) => p.id === line.productId) }))
-        .filter((x): x is { line: TicketLine; product: Product } => !!x.product),
-    [ticket, products]
-  );
-
-  const total = roundCents(
-    ticketDetailed.reduce((s, { line, product }) => s + product.price * line.qty, 0)
-  );
-  const pieces = ticketDetailed.reduce((s, { line }) => s + line.qty, 0);
-
-  const cash = parseFloat(cashInput);
-  const cashValid = !Number.isNaN(cash) && cash >= total;
-  const change = cashValid ? roundCents(cash - total) : 0;
-
-  function qtyInTicket(productId: string) {
-    return ticket.find((l) => l.productId === productId)?.qty ?? 0;
-  }
-
-  function addToTicket(product: Product) {
-    if (product.stock === 0) {
-      toast.error("Out of stock", { description: product.name });
-      return;
-    }
-    if (qtyInTicket(product.id) >= product.stock) {
-      toast.error("Not enough stock", { description: product.name });
-      return;
-    }
-    setTicket((prev) => {
-      const existing = prev.find((l) => l.productId === product.id);
-      if (existing) {
-        return prev.map((l) => (l.productId === product.id ? { ...l, qty: l.qty + 1 } : l));
+  const addToCart = useCallback(
+    (product: Product) => {
+      if (product.stock === 0) {
+        toast.error(`${product.name} is sold out`);
+        return;
       }
-      return [...prev, { productId: product.id, qty: 1 }];
-    });
-  }
+      if (qtyInCart(product.id) >= product.stock) {
+        toast.error(`No more ${product.name} available`);
+        return;
+      }
+      setCart((prev) =>
+        prev.some((l) => l.productId === product.id)
+          ? prev.map((l) => (l.productId === product.id ? { ...l, qty: l.qty + 1 } : l))
+          : [...prev, { productId: product.id, qty: 1 }]
+      );
+      setLastAddedId(product.id);
+      setScreen("shopping");
+    },
+    [qtyInCart]
+  );
 
-  function handleScanSubmit(e: FormEvent) {
-    e.preventDefault();
-    const code = scanValue.trim();
-    setScanValue("");
-    if (!code) return;
-    const product = products.find(
-      (p) => p.barcode === code || p.sku.toLowerCase() === code.toLowerCase()
-    );
-    if (!product) {
-      toast.error("Unknown code", { description: code });
-      return;
-    }
-    if (!product.channels.includes("fisica")) {
-      toast.error("Online-only product", { description: product.name });
-      return;
-    }
-    addToTicket(product);
-  }
-
-  function decrement(productId: string) {
-    setTicket((prev) =>
+  function changeQty(productId: string, delta: number) {
+    setCart((prev) =>
       prev.flatMap((l) => {
         if (l.productId !== productId) return [l];
-        return l.qty <= 1 ? [] : [{ ...l, qty: l.qty - 1 }];
+        const product = products.find((p) => p.id === productId);
+        const next = Math.min(l.qty + delta, product?.stock ?? l.qty);
+        return next <= 0 ? [] : [{ ...l, qty: next }];
       })
     );
   }
 
-  function increment(productId: string, stock: number) {
-    setTicket((prev) =>
-      prev.map((l) => {
-        if (l.productId !== productId) return l;
-        if (l.qty >= stock) return l;
-        return { ...l, qty: l.qty + 1 };
-      })
-    );
+  // Lleva a la vista la línea recién agregada (con muchos productos el
+  // carrito hace scroll y quedaría oculta).
+  useEffect(() => {
+    if (!lastAddedId) return;
+    document
+      .querySelector(`[data-cart-id="${lastAddedId}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [lastAddedId]);
+
+  // ── Lector de código de barras ───────────────────────────────────────
+  // Los lectores USB/Bluetooth "teclean" el código muy rápido y mandan
+  // Enter. Escuchamos el teclado global en vez de un <input> enfocado para
+  // que en la tablet no se abra el teclado en pantalla.
+  const scanBuffer = useRef({ chars: "", lastKey: 0 });
+  useEffect(() => {
+    if (screen === "checkout") return;
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea")) return;
+      // Hora en que llegó la tecla (no cuando se procesa): si la tablet está
+      // ocupada, los dígitos del lector no se pierden.
+      const now = e.timeStamp;
+      const buf = scanBuffer.current;
+      if (now - buf.lastKey > 80) buf.chars = "";
+      buf.lastKey = now;
+      if (e.key === "Enter") {
+        const code = buf.chars.trim();
+        buf.chars = "";
+        if (code.length < 4) return;
+        // El Enter del lector no debe "presionar" el último botón tocado
+        // (agregaría ese producto otra vez).
+        e.preventDefault();
+        const product = products.find(
+          (p) => p.barcode === code || p.sku.toLowerCase() === code.toLowerCase()
+        );
+        if (!product || !product.channels.includes("fisica")) {
+          toast.error("We couldn't find that item", {
+            description: "Try again or tap the product on screen.",
+          });
+          return;
+        }
+        addToCart(product);
+      } else if (e.key.length === 1) {
+        buf.chars += e.key;
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [screen, products, addToCart]);
+
+  // ── Inactividad ─────────────────────────────────────────────────────
+  // Si alguien se va sin pagar, el kiosco no debe quedarse con su carrito.
+  const [idleWarning, setIdleWarning] = useState(false);
+  const lastActivity = useRef(0);
+
+  useEffect(() => {
+    lastActivity.current = Date.now();
+    const bump = () => {
+      lastActivity.current = Date.now();
+    };
+    window.addEventListener("pointerdown", bump);
+    window.addEventListener("keydown", bump);
+    return () => {
+      window.removeEventListener("pointerdown", bump);
+      window.removeEventListener("keydown", bump);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (screen !== "shopping") return;
+    const id = setInterval(() => {
+      const idleFor = Date.now() - lastActivity.current;
+      if (cart.length === 0 && idleFor > IDLE_EMPTY_CART_MS) resetKiosk();
+      else if (cart.length > 0 && idleFor > IDLE_WARNING_MS) setIdleWarning(true);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [screen, cart.length, resetKiosk]);
+
+  // ── Cobro ───────────────────────────────────────────────────────────
+  function goToCheckout() {
+    if (itemCount === 0) return;
+    setReference(`K${Date.now().toString(36).toUpperCase()}`);
+    setScreen("checkout");
   }
 
-  function removeLine(productId: string) {
-    setTicket((prev) => prev.filter((l) => l.productId !== productId));
-  }
-
-  function confirmSale() {
-    if (ticketDetailed.length === 0) return;
-    if (method === "Cash" && !cashValid) return;
-
-    const items = ticketDetailed.map(({ line, product }) => ({
+  const registerSale = useCallback(() => {
+    const items = cartDetailed.map(({ line, product }) => ({
       productId: product.id,
       name: product.name,
       price: product.price,
       qty: line.qty,
     }));
+    return sellPos("Card", items)?.id ?? null;
+  }, [cartDetailed, sellPos]);
 
-    const sale =
-      method === "Cash"
-        ? sellPos("Cash", items, cash, change)
-        : sellPos("Card", items);
+  const visibleProducts =
+    category === "All" ? kioskProducts : kioskProducts.filter((p) => p.category === category);
 
-    if (sale) {
-      toast.success(`Sale ${sale.id} confirmed`, {
-        description: `${pieces} item(s) · ${formatMoney(sale.total)} · ${sale.payment}`,
-      });
-      setTicket([]);
-      setCashInput("");
-      refocusScan();
-    } else {
-      toast.error("No hay stock suficiente", {
-        description: "Inventory changed. Adjust the ticket and try again.",
-      });
-    }
+  if (screen === "welcome") {
+    return <WelcomeScreen onStart={() => setScreen("shopping")} />;
   }
 
   return (
-    <div className="min-h-[calc(100vh-6rem)] bg-muted/30">
-      <div className="mx-auto max-w-6xl px-4 py-6">
-        <div className="mb-6 flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">Point of sale</h1>
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-              Terminal
-            </span>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Scan, charge and confirm — sells from the same inventory as the online store.
-          </p>
+    <div className="dark fixed inset-0 flex flex-col bg-background text-foreground select-none">
+      {/* Barra superior */}
+      <header className="flex h-18 shrink-0 items-center justify-between gap-4 border-b border-border px-6">
+        <BrandMark compact />
+        <p className="flex items-center gap-2 text-base text-muted-foreground">
+          <ScanBarcode className="size-5 text-primary" aria-hidden />
+          Scan a barcode or tap a product
+        </p>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" className="h-12 gap-2 px-4 text-base" onClick={() => setHelpOpen(true)}>
+            <HandHelping className="size-5" aria-hidden />
+            Help
+          </Button>
+          <Button variant="ghost" className="h-12 gap-2 px-4 text-base" onClick={resetKiosk}>
+            <RotateCcw className="size-5" aria-hidden />
+            Start over
+          </Button>
         </div>
+      </header>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          {/* Escaneo + catálogo */}
-          <div className="lg:col-span-2">
-            <form onSubmit={handleScanSubmit} className="mb-4">
-              <div className="relative">
-                <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  ref={scanRef}
-                  autoFocus
-                  value={scanValue}
-                  onChange={(e) => setScanValue(e.target.value)}
-                  placeholder="Scan or type a barcode / SKU and press Enter…"
-                  className="h-12 pl-10 text-base font-medium"
-                />
+      <div className="flex min-h-0 flex-1">
+        {/* Catálogo */}
+        <main className="flex min-w-0 flex-1 flex-col">
+          <nav aria-label="Categories" className="flex shrink-0 gap-2 overflow-x-auto px-6 pt-5 pb-4">
+            {(["All", ...KIOSK_CATEGORIES] as CategoryFilter[]).map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={category === c}
+                onClick={() => setCategory(c)}
+                className={cn(
+                  "h-12 shrink-0 rounded-full border px-6 text-base font-semibold transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                  category === c
+                    ? "border-primary-strong bg-primary-strong text-primary-foreground"
+                    : "border-border bg-card text-foreground hover:border-primary"
+                )}
+              >
+                {c}
+              </button>
+            ))}
+          </nav>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+            <ul className="grid grid-cols-3 gap-4">
+              {visibleProducts.map((product) => {
+                const inCart = qtyInCart(product.id);
+                const soldOut = product.stock === 0;
+                return (
+                  <li key={product.id}>
+                    <button
+                      type="button"
+                      disabled={soldOut}
+                      onClick={() => addToCart(product)}
+                      aria-label={`Add ${product.name}, ${formatMoney(product.price)}${inCart ? `, ${inCart} in cart` : ""}`}
+                      className={cn(
+                        "relative flex w-full flex-col overflow-hidden rounded-2xl border bg-card text-left transition-[transform,border-color] active:scale-[0.97] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:active:scale-100",
+                        inCart ? "border-primary" : "border-border"
+                      )}
+                    >
+                      <ProductPhoto
+                        query={product.photoQuery}
+                        category={product.category}
+                        emoji={product.emoji}
+                        emojiClassName="text-5xl"
+                        className={cn("aspect-4/3 w-full", soldOut && "opacity-40 grayscale")}
+                      />
+                      <div className="flex flex-1 flex-col gap-1 p-4">
+                        <span className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
+                          {product.category}
+                        </span>
+                        <span className="text-lg leading-tight font-semibold">{product.name}</span>
+                        <span className="mt-auto flex items-center justify-between pt-2">
+                          <span className="text-xl font-bold tabular-nums">
+                            {formatMoney(product.price)}
+                          </span>
+                          {soldOut ? (
+                            <span className="rounded-full bg-muted px-3 py-1 text-sm font-semibold text-muted-foreground">
+                              Sold out
+                            </span>
+                          ) : (
+                            <span className="flex size-11 items-center justify-center rounded-full bg-primary-strong text-primary-foreground" aria-hidden>
+                              <Plus className="size-6" />
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {inCart > 0 && (
+                        <span className="absolute top-3 right-3 flex h-9 min-w-9 items-center justify-center rounded-full bg-primary-strong px-2 text-base font-bold text-primary-foreground shadow-lg tabular-nums" aria-hidden>
+                          {inCart}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </main>
+
+        {/* Carrito: tarjeta flotante con esquinas redondeadas, separada del catálogo. */}
+        <aside aria-label="Your cart" className="flex w-100 shrink-0 flex-col py-5 pr-5">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl shadow-black/40">
+            <div className="flex items-center justify-between px-6 pt-6 pb-4">
+              <h2 className="text-2xl font-bold">Your cart</h2>
+              <span
+                className="rounded-full bg-muted px-3 py-1 text-sm font-semibold text-muted-foreground tabular-nums"
+                aria-live="polite"
+              >
+                {itemCount} {itemCount === 1 ? "item" : "items"}
+              </span>
+            </div>
+
+            {cartDetailed.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center text-muted-foreground">
+                <span className="flex size-24 items-center justify-center rounded-full bg-muted">
+                  <ShoppingBag className="size-12" aria-hidden />
+                </span>
+                <p className="text-lg font-semibold text-foreground">Your cart is empty</p>
+                <p className="text-base">Scan a barcode or tap a product to add it.</p>
               </div>
-            </form>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {posProducts.map((product) => (
-                <button
-                  key={product.id}
-                  type="button"
-                  disabled={product.stock === 0}
-                  onClick={() => {
-                    addToTicket(product);
-                    refocusScan();
-                  }}
-                  className="flex flex-col overflow-hidden rounded-2xl border-0 bg-card text-left shadow-sm ring-1 ring-border/60 transition-shadow hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ProductPhoto
-                    query={product.photoQuery}
-                    category={product.category}
-                    emoji={product.emoji}
-                    emojiClassName="text-4xl"
-                    className="aspect-4/3 w-full"
-                  />
-                  <div className="flex flex-col gap-1 p-3">
-                    <div className="flex items-start justify-between gap-1">
-                      <p className="text-sm font-semibold leading-tight">{product.name}</p>
-                      <StockBadge product={product} className="shrink-0 text-[0.65rem]" />
+            ) : (
+              <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4">
+                {cartDetailed.map(({ line, product }) => (
+                  <li
+                    key={product.id}
+                    data-cart-id={product.id}
+                    className={cn(
+                      "flex items-center gap-3 rounded-2xl p-2",
+                      lastAddedId === product.id && "motion-safe:animate-[flash_0.8s_ease-out]"
+                    )}
+                    onAnimationEnd={() => setLastAddedId(null)}
+                  >
+                    <ProductPhoto
+                      query={product.photoQuery}
+                      category={product.category}
+                      emoji={product.emoji}
+                      emojiClassName="text-3xl"
+                      className="size-20 shrink-0 overflow-hidden rounded-2xl bg-muted"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <div>
+                        <p className="truncate text-base font-semibold">{product.name}</p>
+                        <p className="text-sm text-muted-foreground tabular-nums">
+                          {formatMoney(product.price * line.qty)}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        {/* Control de cantidad tipo píldora; botones de 44px para el dedo. */}
+                        <div className="flex items-center rounded-full bg-muted">
+                          <button
+                            type="button"
+                            className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-accent active:scale-95 disabled:opacity-40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            aria-label={`One less ${product.name}`}
+                            disabled={line.qty <= 1}
+                            onClick={() => changeQty(product.id, -1)}
+                          >
+                            <Minus className="size-5" aria-hidden />
+                          </button>
+                          <span className="w-7 text-center text-lg font-bold tabular-nums">{line.qty}</span>
+                          <button
+                            type="button"
+                            className="flex size-11 items-center justify-center rounded-full transition-colors hover:bg-accent active:scale-95 disabled:opacity-40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            aria-label={`One more ${product.name}`}
+                            disabled={line.qty >= product.stock}
+                            onClick={() => changeQty(product.id, 1)}
+                          >
+                            <Plus className="size-5" aria-hidden />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive active:scale-95 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                          aria-label={`Remove ${product.name}`}
+                          onClick={() => changeQty(product.id, -line.qty)}
+                        >
+                          <Trash2 className="size-5" aria-hidden />
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-sm font-bold text-primary">{formatMoney(product.price)}</p>
-                  </div>
-                </button>
-              ))}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="flex flex-col gap-2 px-6 pt-4 pb-6">
+              <div className="flex justify-between text-base text-muted-foreground tabular-nums">
+                <span>Subtotal</span>
+                <span>{formatMoney(subtotal)}</span>
+              </div>
+              {TAX_RATE > 0 && (
+                <div className="flex justify-between text-base text-muted-foreground tabular-nums">
+                  <span>Tax</span>
+                  <span>{formatMoney(tax)}</span>
+                </div>
+              )}
+              <div className="mt-2 flex items-baseline justify-between border-t-2 border-dashed border-border pt-4">
+                <span className="text-xl font-semibold">Total</span>
+                <span className="text-4xl font-black tabular-nums">{formatMoney(total)}</span>
+              </div>
+              <Button
+                className="mt-3 h-16 gap-3 rounded-2xl text-xl font-bold"
+                disabled={itemCount === 0}
+                onClick={goToCheckout}
+              >
+                Pay {itemCount > 0 && formatMoney(total)}
+                <ArrowRight className="size-6" aria-hidden />
+              </Button>
             </div>
           </div>
+        </aside>
+      </div>
 
-          {/* Ticket + pago */}
-          <div>
-            <Card className="sticky top-32 gap-3 py-4">
-              <CardHeader className="px-4">
-                <div className="font-medium">Ticket</div>
-              </CardHeader>
-              <CardContent className="px-4">
-                {ticketDetailed.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">
-                    Scan a product to start.
-                  </p>
-                ) : (
-                  <ul className="flex flex-col gap-3">
-                    {ticketDetailed.map(({ line, product }) => (
-                      <li key={product.id} className="flex items-center gap-2">
-                        <span className="text-xl" aria-hidden>
-                          {product.emoji}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">{product.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatMoney(product.price)} each
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            variant="outline"
-                            size="icon-sm"
-                            onClick={() => decrement(product.id)}
-                          >
-                            <Minus className="size-3.5" />
-                          </Button>
-                          <span className="w-5 text-center text-sm tabular-nums">{line.qty}</span>
-                          <Button
-                            variant="outline"
-                            size="icon-sm"
-                            disabled={line.qty >= product.stock}
-                            onClick={() => increment(product.id, product.stock)}
-                          >
-                            <Plus className="size-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => removeLine(product.id)}
-                          >
-                            <Trash2 className="size-3.5 text-destructive" />
-                          </Button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-
-              <Separator />
-
-              <CardContent className="px-4">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-muted-foreground">Total ({pieces} items)</span>
-                  <span className="text-3xl font-bold tabular-nums">
-                    {formatMoney(total)}
-                  </span>
-                </div>
-              </CardContent>
-
-              <Separator />
-
-              <CardContent className="flex flex-col gap-3 px-4">
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant={method === "Card" ? "default" : "outline"}
-                    className="gap-2"
-                    onClick={() => setMethod("Card")}
-                  >
-                    <CreditCard className="size-4" />
-                    Card
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={method === "Cash" ? "default" : "outline"}
-                    className="gap-2"
-                    onClick={() => setMethod("Cash")}
-                  >
-                    <Banknote className="size-4" />
-                    Cash
-                  </Button>
-                </div>
-
-                {method === "Cash" && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="cash">Cash received</Label>
-                    <Input
-                      id="cash"
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="0.01"
-                      placeholder="0.00"
-                      value={cashInput}
-                      onChange={(e) => setCashInput(e.target.value)}
-                    />
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Change due</span>
-                      <span className="font-semibold">
-                        {cashInput ? formatMoney(Math.max(0, change)) : "—"}
-                      </span>
-                    </div>
-                    {cashInput && !cashValid && (
-                      <p className="text-xs text-destructive">
-                        Cash received is less than the total.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </CardContent>
-
-              <CardFooter className="px-4">
-                <Button
-                  className="w-full"
-                  size="lg"
-                  disabled={
-                    ticketDetailed.length === 0 || (method === "Cash" && !cashValid)
-                  }
-                  onClick={confirmSale}
-                >
-                  Confirm sale · {formatMoney(total)}
-                </Button>
-              </CardFooter>
-            </Card>
-          </div>
+      {screen === "checkout" && (
+        <div className="dark">
+          <KioskCheckout
+            lines={cartDetailed.map(({ line, product }) => ({
+              id: product.id,
+              name: product.name,
+              category: product.category,
+              photoQuery: product.photoQuery,
+              emoji: product.emoji,
+              qty: line.qty,
+              price: product.price,
+            }))}
+            subtotal={subtotal}
+            tax={tax}
+            total={total}
+            itemCount={itemCount}
+            reference={reference}
+            onApproved={registerSale}
+            onBack={() => setScreen("shopping")}
+            onFinish={resetKiosk}
+          />
         </div>
+      )}
+
+      {helpOpen && (
+        <KioskDialog title="A team member is on the way" onClose={() => setHelpOpen(false)}>
+          <p className="text-xl text-muted-foreground">
+            Stay here — someone from ATHL8 will help you in a moment.
+          </p>
+          <Button className="h-14 px-8 text-base" onClick={() => setHelpOpen(false)}>
+            OK
+          </Button>
+        </KioskDialog>
+      )}
+
+      {idleWarning && (
+        <IdleWarning
+          onStay={() => setIdleWarning(false)}
+          onReset={() => {
+            setIdleWarning(false);
+            resetKiosk();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function WelcomeScreen({ onStart }: { onStart: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onStart}
+      className="dark fixed inset-0 flex flex-col items-center justify-center gap-10 bg-background text-center text-foreground focus-visible:outline-none"
+    >
+      <div className="chevron-texture pointer-events-none absolute inset-0" aria-hidden />
+      <div className="relative flex flex-col items-center gap-8">
+        <BrandMark />
+        <h1 className="font-display text-7xl leading-[0.95] font-black tracking-tight uppercase">
+          Self <span className="text-primary">checkout</span>
+        </h1>
+        <p className="max-w-xl text-2xl text-muted-foreground">
+          Scan your items or pick them on screen, then pay with card or phone.
+        </p>
+        <span className="flex h-18 items-center gap-3 rounded-2xl bg-primary-strong px-12 text-2xl font-bold text-primary-foreground motion-safe:animate-pulse">
+          Tap to start
+          <ArrowRight className="size-7" aria-hidden />
+        </span>
+        <p className="flex items-center gap-2 text-base text-muted-foreground">
+          <ScanBarcode className="size-5" aria-hidden />
+          Or just scan your first item
+        </p>
+      </div>
+    </button>
+  );
+}
+
+// "Still there?": cuenta regresiva propia; al llegar a 0 vacía el carrito.
+function IdleWarning({ onStay, onReset }: { onStay: () => void; onReset: () => void }) {
+  const [secondsLeft, setSecondsLeft] = useState(IDLE_COUNTDOWN_S);
+  // Ref al callback más reciente: así el conteo no se reinicia si el
+  // padre vuelve a renderizar con otra función.
+  const onResetRef = useRef(onReset);
+  useEffect(() => {
+    onResetRef.current = onReset;
+  });
+  useEffect(() => {
+    const deadline = Date.now() + IDLE_COUNTDOWN_S * 1000;
+    const id = setInterval(() => {
+      const left = Math.ceil((deadline - Date.now()) / 1000);
+      setSecondsLeft(left);
+      if (left <= 0) {
+        clearInterval(id);
+        onResetRef.current();
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <KioskDialog title="Still there?" onClose={onStay}>
+      <p className="text-xl text-muted-foreground" aria-live="polite">
+        Your cart will be cleared in {Math.max(secondsLeft, 0)} seconds.
+      </p>
+      <div className="flex gap-3">
+        <Button variant="outline" className="h-14 px-6 text-base" onClick={onReset}>
+          Start over
+        </Button>
+        <Button className="h-14 px-8 text-base" onClick={onStay}>
+          I&apos;m still here
+        </Button>
+      </div>
+    </KioskDialog>
+  );
+}
+
+function KioskDialog({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-8">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="kiosk-dialog-title"
+        className="flex w-full max-w-lg flex-col items-center gap-6 rounded-3xl border border-border bg-card p-10 text-center"
+      >
+        <h2 id="kiosk-dialog-title" className="font-display text-4xl font-black tracking-tight">
+          {title}
+        </h2>
+        {children}
       </div>
     </div>
   );

@@ -32,12 +32,16 @@ export default function MealPlansComingSoonPage() {
             We&apos;re preparing personalized meal plans to fuel your training, competition,
             and recovery. Check back soon.
           </p>
-          <Link href="/">
-            <Button size="lg" variant="outline" className="gap-2">
-              <ArrowLeft className="size-4" />
-              Back to home
-            </Button>
-          </Link>
+          <Button
+            size="lg"
+            variant="outline"
+            className="gap-2"
+            nativeButton={false}
+            render={<Link href="/" />}
+          >
+            <ArrowLeft className="size-4" />
+            Back to home
+          </Button>
         </div>
       </section>
 

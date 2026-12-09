@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -53,6 +53,8 @@ function SplitPanel({ panel }: { panel: Panel }) {
   // Parallax suave: la foto se desplaza un poco más lento que el scroll.
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
   const imageY = useTransform(scrollYProgress, [0, 1], ["-6%", "6%"]);
+  // Sin parallax cuando la persona pidió reducir movimiento.
+  const reduceMotion = useReducedMotion();
   const portrait = panel.image.height > panel.image.width;
 
   return (
@@ -69,7 +71,10 @@ function SplitPanel({ panel }: { panel: Panel }) {
           portrait ? "aspect-4/5 md:aspect-3/4" : "aspect-4/3 md:aspect-4/5"
         )}
       >
-        <motion.div style={{ y: imageY }} className="absolute -inset-y-[8%] inset-x-0">
+        <motion.div
+          style={reduceMotion ? undefined : { y: imageY }}
+          className="absolute -inset-y-[8%] inset-x-0"
+        >
           <Image
             src={panel.image.src}
             alt={panel.image.alt}
@@ -95,12 +100,16 @@ function SplitPanel({ panel }: { panel: Panel }) {
           {panel.title}
         </h2>
         <p className="max-w-md text-lg text-muted-foreground">{panel.body}</p>
-        <Link href={panel.cta.href} className="mt-2">
-          <Button size="lg" variant="outline" className="gap-2">
-            {panel.cta.label}
-            <ArrowRight className="size-4" />
-          </Button>
-        </Link>
+        <Button
+          size="lg"
+          variant="outline"
+          className="mt-2 gap-2"
+          nativeButton={false}
+          render={<Link href={panel.cta.href} />}
+        >
+          {panel.cta.label}
+          <ArrowRight className="size-4" />
+        </Button>
       </motion.div>
     </div>
   );

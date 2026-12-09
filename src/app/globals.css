@@ -36,6 +36,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -57,6 +58,9 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.58 0.21 258);
+  /* Fondo de botones: un poco más oscuro que --primary para que el texto
+     blanco pase 4.5:1 (WCAG AA). */
+  --primary-strong: oklch(0.55 0.21 258);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -103,7 +107,10 @@
   --card-foreground: oklch(0.97 0 0);
   --popover: oklch(0.19 0 0);
   --popover-foreground: oklch(0.97 0 0);
-  --primary: oklch(0.58 0.21 258);
+  /* En oscuro el azul de texto/acentos sube a 0.62 para pasar 4.5:1 sobre
+     el fondo (0.15) y las tarjetas (0.2); los botones usan --primary-strong. */
+  --primary: oklch(0.62 0.21 258);
+  --primary-strong: oklch(0.55 0.21 258);
   --primary-foreground: oklch(0.98 0 0);
   --secondary: oklch(0.26 0 0);
   --secondary-foreground: oklch(0.97 0 0);
@@ -171,4 +178,39 @@
     transparent 2px,
     transparent 34px
   );
+}
+/* Kiosco de autocobro: flecha que "empuja" hacia el lector de tarjetas. */
+@keyframes nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(12px);
+  }
+}
+
+/* Kiosco: ticket con esquinas de arriba redondeadas y borde dentado abajo,
+   como un recibo recién cortado. */
+.ticket-edge {
+  border-radius: 1.25rem 1.25rem 0 0;
+  --tooth: 10px;
+  -webkit-mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg)
+      bottom / calc(var(--tooth) * 2) var(--tooth) repeat-x;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg)
+      bottom / calc(var(--tooth) * 2) var(--tooth) repeat-x;
+}
+
+/* Kiosco: resalta un momento la línea del carrito que se acaba de agregar. */
+@keyframes flash {
+  0% {
+    background-color: color-mix(in oklch, var(--primary) 30%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
 }

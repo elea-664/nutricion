@@ -38,12 +38,15 @@ export default function WhyAthl8Page() {
           <p className="text-lg text-muted-foreground">
             Tell us about your sport and goals, and we&apos;ll help you find the right options.
           </p>
-          <Link href="/#contact">
-            <Button size="lg" className="gap-2">
-              Get in touch
-              <ArrowRight className="size-4" />
-            </Button>
-          </Link>
+          <Button
+            size="lg"
+            className="gap-2"
+            nativeButton={false}
+            render={<Link href="/#contact" />}
+          >
+            Get in touch
+            <ArrowRight className="size-4" />
+          </Button>
         </div>
       </section>
 

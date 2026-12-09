@@ -106,12 +106,10 @@ export function SchoolsTeamsSection() {
           Tell us what you&apos;re looking for, and we&apos;ll help you explore the available
           options.
         </p>
-        <a href="#contact">
-          <Button className="gap-2">
-            Get in touch
-            <ArrowRight className="size-4" />
-          </Button>
-        </a>
+        <Button className="gap-2" nativeButton={false} render={<a href="#contact" />}>
+          Get in touch
+          <ArrowRight className="size-4" />
+        </Button>
       </motion.div>
     </section>
   );

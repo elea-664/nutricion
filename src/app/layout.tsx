@@ -3,6 +3,7 @@ import { Montserrat, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "@/lib/store-context";
 import { AppChrome } from "@/components/app-chrome";
+import { MotionProvider } from "@/components/motion-provider";
 import { Toaster } from "@/components/ui/sonner";
 
 // Sans-serif redondeada y geométrica, cercana a la tipografía de la
@@ -33,7 +34,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${plusJakartaSans.variable} ${montserrat.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <StoreProvider>
-          <AppChrome>{children}</AppChrome>
+          <MotionProvider>
+            <AppChrome>{children}</AppChrome>
+          </MotionProvider>
           <Toaster richColors position="top-right" />
         </StoreProvider>
       </body>

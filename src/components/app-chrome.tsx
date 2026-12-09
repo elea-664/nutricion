@@ -11,9 +11,16 @@ import { Header } from "@/components/header";
 import { StockTicker } from "@/components/stock-ticker";
 
 const SITE_ROUTES = ["/", "/why-athl8", "/meal-plans"];
+// El kiosco de autocobro ocupa la pantalla completa de la tablet: sin
+// header interno ni ticker de stock (no es para el personal).
+const KIOSK_ROUTES = ["/pos"];
 
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+
+  if (KIOSK_ROUTES.includes(pathname)) {
+    return <>{children}</>;
+  }
 
   if (SITE_ROUTES.includes(pathname)) {
     return <main className="flex-1">{children}</main>;
