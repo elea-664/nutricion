@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -46,7 +47,16 @@ interface CartLine {
   qty: number;
 }
 
-export default function KioskPage() {
+// useSearchParams necesita un <Suspense> para que la ruta se pueda prerenderizar.
+export default function KioskPageRoute() {
+  return (
+    <Suspense>
+      <KioskPage />
+    </Suspense>
+  );
+}
+
+function KioskPage() {
   const { state, sellPos } = useStore();
   const { products } = state;
 
@@ -56,8 +66,12 @@ export default function KioskPage() {
     [products]
   );
 
-  const [screen, setScreen] = useState<Screen>("welcome");
-  const [category, setCategory] = useState<CategoryFilter>("All");
+  // Desde "Shop by your goal" de la home se llega con ?category=Energy:
+  // el kiosco abre directo en el catálogo con esa categoría elegida.
+  const searchParams = useSearchParams();
+  const initialCategory = KIOSK_CATEGORIES.find((c) => c === searchParams.get("category"));
+  const [screen, setScreen] = useState<Screen>(initialCategory ? "shopping" : "welcome");
+  const [category, setCategory] = useState<CategoryFilter>(initialCategory ?? "All");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [lastAddedId, setLastAddedId] = useState<string | null>(null);

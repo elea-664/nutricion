@@ -64,7 +64,7 @@ export function CategoriesSection() {
               className="h-full"
             >
               <Link
-                href={`/shop?category=${encodeURIComponent(item.category)}`}
+                href={`/pos?category=${encodeURIComponent(item.category)}`}
                 className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-primary/60"
               >
                 <div className="relative aspect-4/3 overflow-hidden">
